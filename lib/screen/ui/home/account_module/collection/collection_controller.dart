@@ -59,6 +59,12 @@ class CollectionController extends AppBaseController {
   String selectDate = DateFormat('dd-MM-yyyy').format(DateTime.now());
   String selectChequeDate = 'Enter cheque date';
 
+  /// Laranza collects in cash only, so the Payment Mode choice is hidden and
+  /// stays on Cash (index 0). That also keeps the cheque fields hidden and
+  /// points the Collection Ledger at CASH. Set to true to bring back the
+  /// Cash / Cheque / Online selector.
+  static const bool showPaymentMode = false;
+
   int selectedIndex = 0;
 
   void tapOnCard() {
@@ -81,14 +87,11 @@ class CollectionController extends AppBaseController {
     update();
   }
 
-  /// Points the Collection Ledger at the account the money actually lands in:
-  /// CASH for a cash collection, BANK for a cheque or an online transfer.
-  ///
-  /// Matched on the ledger NAME rather than a hard-coded partyid, because the
-  /// ids differ per company (Laranza: CASH 203710, BANK 203711). If neither
-  /// name is recognised the current selection is left alone — a wrong ledger
-  /// posts the money to the wrong account, so doing nothing and letting the
-  /// user choose is the safer failure.
+  /// Pre-fills the (visible) Collection Ledger with the account the money
+  /// lands in: CASH for a cash collection, BANK for a cheque or online
+  /// transfer. Matched on the ledger NAME because partyids differ per company
+  /// (Laranza: CASH 203710, BANK 203711). If no name matches, the selection
+  /// is left as it is and the user picks from the dropdown.
   void _autoSelectCollectionLedger() {
     if (cashAndBankLedgerList.isEmpty) return;
 
@@ -126,7 +129,12 @@ class CollectionController extends AppBaseController {
     } else if (selectedIndex == 1 && selectChequeDate == 'Enter cheque date') {
       ShowMessage.showSnackBar('Please check', 'Please add cheque Date ');
     } else if (selectedCollectionLedgerValue == null) {
-      ShowMessage.showSnackBar('Please check', 'Please select collection Ledger');
+      /// An empty dropdown means the list never loaded, so say that instead.
+      ShowMessage.showSnackBar(
+          'Please check',
+          cashAndBankLedgerList.isEmpty
+              ? 'Collection ledger could not be loaded. Please go back and open Collection again.'
+              : 'Please select collection Ledger');
 
       /// Remark is optional — no check here. It is still sent, trimmed, when
       /// the user does write one.

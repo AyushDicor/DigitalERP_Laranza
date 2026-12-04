@@ -76,14 +76,21 @@ class CollectionView extends StatelessWidget {
                               keyboardType: TextInputType.number,
                               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                             ),
+                            /// Payment Mode is hidden and fixed to Cash — see
+                            /// CollectionController.showPaymentMode.
+                            if (CollectionController.showPaymentMode) ...[
+                              const SizedBox(height: 16),
+                              _sectionLabel(AppString.paymentMode),
+                              const SizedBox(height: 8),
+                              ...List.generate(
+                                controller.paymentOptionList.length,
+                                (index) => _paymentCard(controller, index, context),
+                              ),
+                            ],
+                            /// Collection Ledger stays visible. It is
+                            /// pre-filled from the Payment Mode (Cash -> CASH)
+                            /// and the user can still change it.
                             const SizedBox(height: 16),
-                            _sectionLabel(AppString.paymentMode),
-                            const SizedBox(height: 8),
-                            ...List.generate(
-                              controller.paymentOptionList.length,
-                              (index) => _paymentCard(controller, index, context),
-                            ),
-                            const SizedBox(height: 8),
                             _sectionLabel(AppString.selectCollectionLedger),
                             const SizedBox(height: 8),
                             _ledgerDropdown(controller),
