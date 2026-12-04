@@ -45,7 +45,10 @@ class ForgotPassOtpController extends AppBaseController {
       var res = await api.forgotOtpVerifyAPI(body);
       if (res.status == 200) {
         responseData = res.data?.userid.toString();
-        Get.offAndToNamed(AppRoutes.resetPassword);
+        /// The user id travels as the route argument. This route is popped
+        /// by offAndToNamed and its controller deleted, so the reset screen
+        /// must not look it up later.
+        Get.offAndToNamed(AppRoutes.resetPassword, arguments: responseData);
       } else {
         ShowMessage.showSnackBar('Failed Server Res', res.message.toString());
       }

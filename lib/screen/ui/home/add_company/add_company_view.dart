@@ -173,7 +173,14 @@ class AddCompanyView extends StatelessWidget {
           maxLength: 10),
       _field(c.gstNoController, c.gstNoFocus, AppString.gstNoTxt,
           AppString.enterGstNoTxt,
-          keyboard: TextInputType.emailAddress),
+          keyboard: TextInputType.text,
+          formatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+            _UpperCaseFormatter(),
+          ],
+          maxLength: 15,
+          capitalization: TextCapitalization.characters,
+          required: true),
       _field(c.contactPersonController, c.contactPersonFocus,
           AppString.contactPersonTxt, AppString.enterContactPersonTxt),
       _field(c.emailController, c.emailFocus, AppString.emailIdTxt,
@@ -219,13 +226,11 @@ class AddCompanyView extends StatelessWidget {
         AppString.enterPincodeTxt,
         keyboard: TextInputType.number,
         formatters: [FilteringTextInputFormatter.digitsOnly],
+        maxLength: 6,
+        required: true,
       ),
-      _field(c.googleAddressController, c.googleAddressFocus,
-          AppString.mapAddress, '',
-          readOnly: true),
-      _field(c.latLngController, c.latLngFocus, AppString.latLng,
-          AppString.enterPincodeTxt,
-          readOnly: true),
+      /// Captured once for the party, so only under the billing address.
+      if (!isShipping) _locationBlock(c),
 
       // Same as billing checkbox
       if (!isShipping) ...[
@@ -265,6 +270,59 @@ class AddCompanyView extends StatelessWidget {
     ]);
   }
 
+  /// Mandatory GPS location: address + lat/lng (read-only, filled by the
+  /// device) and a button to capture it again.
+  Widget _locationBlock(AddCompanyController c) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _field(c.googleAddressController, c.googleAddressFocus,
+          AppString.mapAddress,
+          c.isFetchingLocation ? 'Fetching location…' : 'Tap Get Location',
+          readOnly: true, required: true, maxLines: 3),
+      _field(c.latLngController, c.latLngFocus, AppString.latLng,
+          c.isFetchingLocation ? 'Fetching location…' : 'Tap Get Location',
+          readOnly: true, required: true),
+      const SizedBox(height: 10),
+      Row(children: [
+        OutlinedButton.icon(
+          onPressed: c.isFetchingLocation ? null : () => c.fetchLocation(),
+          icon: c.isFetchingLocation
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : Icon(
+                  c.hasLocation
+                      ? Icons.refresh_rounded
+                      : Icons.my_location_rounded,
+                  size: 18),
+          label: Text(c.isFetchingLocation
+              ? 'Fetching…'
+              : (c.hasLocation ? 'Refresh Location' : 'Get Location')),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: newBlueColor,
+            side: const BorderSide(color: newBlueColor),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        const SizedBox(width: 10),
+        if (!c.isFetchingLocation)
+          Expanded(
+            child: Text(
+              c.hasLocation ? 'Location captured' : 'Location required',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: c.hasLocation
+                    ? const Color(0xFF2E7D32)
+                    : Colors.red,
+              ),
+            ),
+          ),
+      ]),
+    ]);
+  }
+
   Widget _field(
     TextEditingController ctrl,
     FocusNode focus,
@@ -274,6 +332,9 @@ class AddCompanyView extends StatelessWidget {
     List<TextInputFormatter>? formatters,
     int? maxLength,
     bool readOnly = false,
+    bool required = false,
+    TextCapitalization capitalization = TextCapitalization.none,
+    int maxLines = 1,
   }) {
     return Padding(
       padding: const EdgeInsets.only(top: 14),
@@ -281,13 +342,24 @@ class AddCompanyView extends StatelessWidget {
         controller: ctrl,
         focusNode: focus,
         keyboardType: keyboard,
+        textCapitalization: capitalization,
         textInputAction: TextInputAction.next,
         inputFormatters: formatters,
         maxLength: maxLength,
         readOnly: readOnly,
+        minLines: 1,
+        maxLines: maxLines,
         style: const TextStyle(fontSize: 14, color: newTextPrimary),
         decoration: InputDecoration(
-          labelText: label,
+          /// Mandatory fields carry a red asterisk after the label.
+          label: required
+              ? Text.rich(TextSpan(text: label, children: const [
+                  TextSpan(
+                      text: ' *',
+                      style: TextStyle(
+                          color: Colors.red, fontWeight: FontWeight.w700)),
+                ]))
+              : Text(label),
           hintText: hint,
           hintStyle: const TextStyle(fontSize: 13, color: newTextSecondary),
           labelStyle: const TextStyle(fontSize: 13, color: newTextSecondary),
@@ -415,4 +487,12 @@ class AddCompanyView extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Shows GST numbers in capitals as they are typed, whatever the keyboard does.
+class _UpperCaseFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+          TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.copyWith(text: newValue.text.toUpperCase());
 }

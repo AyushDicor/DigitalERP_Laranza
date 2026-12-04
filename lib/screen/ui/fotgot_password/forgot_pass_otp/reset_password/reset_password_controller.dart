@@ -8,7 +8,24 @@ import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 
 class ResetPasswordController extends AppBaseController {
-  final ForgotPassOtpController forgotPassOtpController = Get.find<ForgotPassOtpController>();
+  /// The user whose password is being reset. Read once from the route
+  /// argument. It used to be `Get.find<ForgotPassOtpController>()` in a field:
+  /// the OTP screen is already closed by then, so when the keyboard opened and
+  /// the view rebuilt, that lookup threw and the release app showed a blank
+  /// screen.
+  final String? _userId = _resolveUserId();
+
+  static String? _resolveUserId() {
+    final arg = Get.arguments;
+    if (arg != null && arg.toString().trim().isNotEmpty) {
+      return arg.toString().trim();
+    }
+    if (Get.isRegistered<ForgotPassOtpController>()) {
+      return Get.find<ForgotPassOtpController>().responseData;
+    }
+    return null;
+  }
+
   final TextEditingController confirmPasswordCtrl = TextEditingController();
   final TextEditingController passwordCtrl = TextEditingController();
   final FocusNode passwordFocus = FocusNode();
@@ -21,8 +38,13 @@ class ResetPasswordController extends AppBaseController {
     setBusy(true);
     try {
       if (_isValidate()) {
+        if ((_userId ?? '').isEmpty || _userId == 'null') {
+          ShowMessage.showSnackBar('Could not reset',
+              'Session expired. Please request the OTP again.');
+          return;
+        }
         Map<String, String> body = {};
-        body[RequestKeys.userId] = forgotPassOtpController.responseData.toString();
+        body[RequestKeys.userId] = _userId!;
         body[RequestKeys.newPassword] = confirmPasswordCtrl.text.trim();
         var res = await api.resetPassword(body);
         if (res.status == 200) {

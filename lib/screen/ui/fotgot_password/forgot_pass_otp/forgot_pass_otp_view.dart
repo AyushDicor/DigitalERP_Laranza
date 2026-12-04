@@ -200,7 +200,9 @@ class ForgotPassOtpView extends StatelessWidget {
     final safeBottom = MediaQuery.of(context).viewPadding.bottom;
 
     return GetBuilder<ForgotPassOtpController>(
-      init: ForgotPassOtpController(),
+      init: Get.isRegistered<ForgotPassOtpController>()
+          ? Get.find<ForgotPassOtpController>()
+          : ForgotPassOtpController(),
       builder: (controller) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.dark,
         child: Scaffold(

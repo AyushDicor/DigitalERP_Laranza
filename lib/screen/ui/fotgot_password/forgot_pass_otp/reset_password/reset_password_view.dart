@@ -184,7 +184,9 @@ class ResetPasswordView extends StatelessWidget {
     final safeBottom = MediaQuery.of(context).viewPadding.bottom;
 
     return GetBuilder<ResetPasswordController>(
-      init: ResetPasswordController(),
+      init: Get.isRegistered<ResetPasswordController>()
+          ? Get.find<ResetPasswordController>()
+          : ResetPasswordController(),
       builder: (controller) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.dark,
         child: Scaffold(

@@ -7,6 +7,7 @@ import 'package:digitalerp/services/api_service/request_keys.dart';
 import 'package:digitalerp/utils/app_constant.dart';
 import 'package:digitalerp/utils/show_message.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
@@ -53,15 +54,70 @@ class AddCompanyController extends AppBaseController {
   final FocusNode shippingPincodeFocus = FocusNode();
 
   Position? currentPosition;
+  bool isFetchingLocation = false;
+
+  /// True once both the coordinates and the address have been captured.
+  /// A party cannot be saved without them.
+  bool get hasLocation =>
+      currentPosition != null &&
+      googleAddressController.text.trim().isNotEmpty;
 
   @override
-  void onInit() async {
-    // TODO: implement onInit
-    currentPosition = await getUserCurrentPosition();
-    latLngController.text = "${currentPosition?.latitude}, ${currentPosition?.longitude}";
-    googleAddressController.text = await getUserCurrentAddress();
-
+  void onInit() {
     super.onInit();
+    fetchLocation();
+  }
+
+  /// Captures latitude/longitude and the address for them. Runs when the
+  /// screen opens and again from the "Get Location" button, so a user who had
+  /// GPS off or refused permission can turn it on and retry. Failures leave
+  /// the fields empty, which blocks saving until a location is captured.
+  Future<void> fetchLocation() async {
+    if (isFetchingLocation) return;
+    isFetchingLocation = true;
+    update();
+    try {
+      final pos = await getUserCurrentPosition();
+      currentPosition = pos;
+      latLngController.text = '${pos.latitude}, ${pos.longitude}';
+      googleAddressController.text = '';
+      try {
+        final placeMarks =
+            await placemarkFromCoordinates(pos.latitude, pos.longitude);
+        if (placeMarks.isNotEmpty) {
+          final p = placeMarks.first;
+          googleAddressController.text = [
+            p.name,
+            p.street,
+            p.subLocality,
+            p.locality,
+            p.administrativeArea,
+            p.postalCode,
+            p.country,
+          ]
+              .map((e) => (e ?? '').trim())
+              .where((e) => e.isNotEmpty)
+              .toSet()
+              .join(', ');
+        }
+      } catch (e) {
+        debugPrint('Add customer: address lookup failed: $e');
+      }
+      if (googleAddressController.text.trim().isEmpty) {
+        ShowMessage.showSnackBar('Location',
+            'Could not find the address for this location. Check the internet connection and tap Get Location again.');
+      }
+    } catch (e) {
+      /// getUserCurrentPosition already told the user why (GPS off or
+      /// permission refused).
+      debugPrint('Add customer: location failed: $e');
+      currentPosition = null;
+      latLngController.text = '';
+      googleAddressController.text = '';
+    } finally {
+      isFetchingLocation = false;
+      update();
+    }
   }
 
   final picker = ImagePicker();
@@ -90,6 +146,30 @@ class AddCompanyController extends AppBaseController {
 
   bool isBillingAndShippingAddressSame = false;
 
+  /// GSTIN: 2-digit state code + 10-char PAN + entity no + 'Z' + check char.
+  static final RegExp _gstPattern =
+      RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$');
+
+  /// Indian PIN code: exactly six digits, never starting with 0.
+  static final RegExp _pincodePattern = RegExp(r'^[1-9][0-9]{5}$');
+
+  /// Pincode is mandatory on every new party. On failure the snackbar says
+  /// why and the field takes focus, which also scrolls it into view.
+  bool _isPincodeValid(TextEditingController ctrl, FocusNode focus) {
+    final pin = ctrl.text.trim();
+    if (pin.isEmpty || !_pincodePattern.hasMatch(pin)) {
+      ShowMessage.showSnackBar(
+        AppString.requiredFieldTxt.tr,
+        pin.isEmpty
+            ? AppString.pleaseEnterPincodeTxt.tr
+            : AppString.pleaseEnterValidPincodeTxt.tr,
+      );
+      focus.requestFocus();
+      return false;
+    }
+    return true;
+  }
+
   bool _isValidate() {
     if (companyNameController.text.trim().isEmpty) {
       ShowMessage.showSnackBar(
@@ -113,11 +193,15 @@ class AddCompanyController extends AppBaseController {
       return false;
     }
 
-    if (gstNoController.text.trim().isEmpty) {
+    final gst = gstNoController.text.trim().toUpperCase();
+    if (gst.isEmpty || !_gstPattern.hasMatch(gst)) {
       ShowMessage.showSnackBar(
         AppString.requiredFieldTxt.tr,
-        AppString.pleaseEnterGstNoTxt.tr,
+        gst.isEmpty
+            ? AppString.pleaseEnterGstNoTxt.tr
+            : 'Please Enter Valid GST No (15 characters, e.g. 23ABCDE1234F1Z5)',
       );
+      gstNoFocus.requestFocus();
       return false;
     }
 
@@ -180,20 +264,7 @@ class AddCompanyController extends AppBaseController {
       );
       return false;
     }
-    if (pincodeController.text.trim().isEmpty) {
-      ShowMessage.showSnackBar(
-        AppString.requiredFieldTxt.tr,
-        AppString.pleaseEnterPincodeTxt.tr,
-      );
-      return false;
-    }
-    if (pincodeController.text.trim().length != 6) {
-      ShowMessage.showSnackBar(
-        AppString.requiredFieldTxt.tr,
-        AppString.pleaseEnterValidPincodeTxt.tr,
-      );
-      return false;
-    }
+    if (!_isPincodeValid(pincodeController, pincodeFocus)) return false;
     if (!isBillingAndShippingAddressSame) {
       if (shippingAddressController.text.trim().isEmpty) {
         ShowMessage.showSnackBar(
@@ -223,20 +294,18 @@ class AddCompanyController extends AppBaseController {
         );
         return false;
       }
-      if (shippingPincodeController.text.trim().isEmpty) {
-        ShowMessage.showSnackBar(
-          AppString.requiredFieldTxt.tr,
-          AppString.pleaseEnterPincodeTxt.tr,
-        );
+      if (!_isPincodeValid(shippingPincodeController, shippingPincodeFocus)) {
         return false;
       }
-      if (shippingPincodeController.text.trim().length != 6) {
-        ShowMessage.showSnackBar(
-          AppString.requiredFieldTxt.tr,
-          AppString.pleaseEnterValidPincodeTxt.tr,
-        );
-        return false;
-      }
+    }
+    if (!hasLocation) {
+      ShowMessage.showSnackBar(
+        AppString.requiredFieldTxt.tr,
+        isFetchingLocation
+            ? 'Please wait, fetching the location'
+            : 'Location is required. Turn on GPS and tap Get Location.',
+      );
+      return false;
     }
     /*
     if (selectedImageFileName.value.isEmpty) {
@@ -267,7 +336,7 @@ class AddCompanyController extends AppBaseController {
         body[RequestKeys.userId] = homeController.currentUserData!.userid.toString();
         body[RequestKeys.companyName] = companyNameController.text.trim();
         body[RequestKeys.mobileNo] = mobileNoController.text.trim();
-        body[RequestKeys.gstNo] = gstNoController.text.trim();
+        body[RequestKeys.gstNo] = gstNoController.text.trim().toUpperCase();
         body[RequestKeys.contactPerson] = contactPersonController.text.trim();
         body[RequestKeys.emailId] = emailController.text.trim();
         body[RequestKeys.panNo] = panNoController.text.trim();
@@ -294,9 +363,9 @@ class AddCompanyController extends AppBaseController {
             isBillingAndShippingAddressSame ? pincodeController.text.trim() : shippingPincodeController.text.trim();
         body[RequestKeys.document] = selectedImageBase64.value;
         body[RequestKeys.filename] = selectedImageFileName.value;
-        body[RequestKeys.latitude] = currentPosition?.latitude.toString() ?? '0';
-        body[RequestKeys.longitude] = currentPosition?.longitude.toString() ?? '0';
-        body[RequestKeys.location] = googleAddressController.text;
+        body[RequestKeys.latitude] = currentPosition!.latitude.toString();
+        body[RequestKeys.longitude] = currentPosition!.longitude.toString();
+        body[RequestKeys.location] = googleAddressController.text.trim();
 
         var res = await api.addCompanyJson(json.encode(body));
         if (res.status == 200) {

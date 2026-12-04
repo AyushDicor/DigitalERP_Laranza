@@ -28,10 +28,17 @@ class OrderDetailController extends AppBaseController {
   PdfReportAnalysisApi pdfReportAnalysisApi = PdfReportAnalysisApi();
   String? downloadUrl;
 
-  /// File name for the saved/shared PDF, from the order number with the
-  /// characters a file system will not take ("Laranza/02245/22-22" ->
-  /// "Laranza-02245-22-22"). Falls back to the order id.
+  /// File name for the saved/shared PDF: the buyer's (party) name, e.g.
+  /// "Sharma Traders.pdf". PdfPreviewScreen strips characters a file system
+  /// will not take, and a repeat download becomes "Sharma Traders (2).pdf".
+  /// Without a party name it falls back to the order number with unsafe
+  /// characters replaced ("Laranza/02245/22-22" -> "Laranza-02245-22-22"),
+  /// then to the order id.
   String get _pdfFileName {
+    final buyer = (orderDetailData?.partyname ?? '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (buyer.isNotEmpty) return buyer;
     final no = (orderDetailData?.orderno ?? '').trim();
     if (no.isEmpty) return 'Order-${orderId ?? ''}';
     return no.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
@@ -81,8 +88,8 @@ class OrderDetailController extends AppBaseController {
         openPdfPreview(
           downloadUrl: downloadUrl ?? '',
 
-          /// Named after the order, not a millisecond counter — this is the
-          /// name the saved/shared file carries.
+          /// Named after the buyer — this is the name the saved/shared file
+          /// carries.
           pdfFileName: _pdfFileName,
           title: orderDetailData?.orderno ?? 'Order',
         );
